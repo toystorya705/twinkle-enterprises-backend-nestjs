@@ -21,9 +21,14 @@ export function validateEnv(config: Environment): Environment {
     throw new Error('PORT must be a positive integer');
   }
 
-  const uploadMaxFileSize = Number(config.UPLOAD_MAX_FILE_SIZE ?? 10485760);
-  if (!Number.isInteger(uploadMaxFileSize) || uploadMaxFileSize <= 0) {
-    throw new Error('UPLOAD_MAX_FILE_SIZE must be a positive integer');
+  const maxImageUploadSizeMb = Number(config.MAX_IMAGE_UPLOAD_SIZE_MB ?? 25);
+  if (!Number.isInteger(maxImageUploadSizeMb) || maxImageUploadSizeMb <= 0) {
+    throw new Error('MAX_IMAGE_UPLOAD_SIZE_MB must be a positive integer');
+  }
+
+  const maxVideoUploadSizeMb = Number(config.MAX_VIDEO_UPLOAD_SIZE_MB ?? 100);
+  if (!Number.isInteger(maxVideoUploadSizeMb) || maxVideoUploadSizeMb <= 0) {
+    throw new Error('MAX_VIDEO_UPLOAD_SIZE_MB must be a positive integer');
   }
 
   const smtpPort = Number(config.SMTP_PORT ?? 587);

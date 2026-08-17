@@ -1,0 +1,3 @@
+ALTER TABLE "QuotationItem"
+ADD COLUMN "variantId" TEXT,
+ADD COLUMN "discount" DOUBLE PRECISION DEFAULT 0;

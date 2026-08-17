@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsDateString,
+  IsBoolean,
   IsEmail,
   IsNumber,
   IsOptional,
@@ -15,6 +16,11 @@ export class QuotationItemDto {
   @IsOptional()
   @IsString()
   productId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  variantId?: string | null;
 
   @ApiProperty()
   @IsString()
@@ -58,9 +64,24 @@ export class QuotationItemDto {
   @IsOptional()
   @IsNumber()
   price?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  discount?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsNumber()
+    totalPrice?: number;
 }
 
 export class CreateQuotationDto {
+  @ApiPropertyOptional({ enum: ['QUOTATION', 'ESTIMATE'] })
+  @IsOptional()
+  @IsString()
+  documentType?: 'QUOTATION' | 'ESTIMATE';
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -140,6 +161,26 @@ export class CreateQuotationDto {
   @IsOptional()
   @IsString()
   pdfUrl?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  showGst?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  showTerms?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  showCompanyBranding?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  companyGstNumber?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

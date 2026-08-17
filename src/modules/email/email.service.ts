@@ -7,6 +7,11 @@ type MailInput = {
   subject: string;
   html: string;
   text: string;
+  attachments?: Array<{
+    filename: string;
+    content: Buffer;
+    contentType?: string;
+  }>;
 };
 
 @Injectable()
@@ -32,6 +37,10 @@ export class EmailService {
       text: `Verify your email using this link: ${verificationUrl}`,
       html: `<p>Verify your email address using this secure link:</p><p><a href="${verificationUrl}">Verify email</a></p>`,
     });
+  }
+
+  async sendWithAttachments(input: MailInput): Promise<void> {
+    await this.send(input);
   }
 
   private async send(input: MailInput): Promise<void> {

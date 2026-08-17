@@ -10,6 +10,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { CustomerResolutionService } from '../customers/customer-resolution.service';
 import {
   CreateEnquiryDto,
   EnquiryStatus,
@@ -41,7 +42,10 @@ type EnquiryQuotation = Prisma.QuotationGetPayload<{
 
 @Injectable()
 export class EnquiryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly customerResolution: CustomerResolutionService,
+  ) {}
 
   async create(dto: CreateEnquiryDto) {
     const enquiry = await this.prisma.transaction(async (tx) => {
@@ -241,57 +245,20 @@ export class EnquiryService {
     tx: Prisma.TransactionClient,
     dto: CreateEnquiryDto,
   ): Promise<string> {
-    const email = dto.email.trim().toLowerCase();
-    const name = dto.name.trim();
-    const phone = dto.phone?.trim() || null;
-    const company = dto.company?.trim() || null;
-    const city = dto.city?.trim() || null;
-    const country = dto.country?.trim() || null;
-
-    const existing = await tx.customer.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' } },
-      select: { id: true, type: true },
-    });
-
-    const data = {
-      name,
-      email,
-      phone,
-      company,
-      address: city,
-      country,
-      isActive: true,
+    const customerId = await this.customerResolution.resolve(tx, {
+      name: dto.name,
+      email: dto.email,
+      phone: dto.phone,
+      company: dto.company,
+      address: dto.city,
+      country: dto.country,
+    }, {
+      targetType: CustomerType.LEAD,
       leadSource: LeadSource.WEBSITE,
-      addedById: null,
-      updatedAt: new Date(),
-    };
-
-    if (existing) {
-      const customer = await tx.customer.update({
-        where: { id: existing.id },
-        data: {
-          ...data,
-          type:
-            existing.type === CustomerType.CUSTOMER
-              ? CustomerType.CUSTOMER
-              : CustomerType.LEAD,
-        },
-        select: { id: true },
-      });
-
-      return customer.id;
-    }
-
-    const customer = await tx.customer.create({
-      data: {
-        id: randomUUID(),
-        ...data,
-        type: CustomerType.LEAD,
-      },
-      select: { id: true },
+      fallbackName: 'Website Lead',
     });
 
-    return customer.id;
+    return customerId!;
   }
 
   private async nextQuotationNumber(tx: Prisma.TransactionClient): Promise<string> {

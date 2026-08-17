@@ -67,6 +67,12 @@ export class ProductVariantDto {
   @IsString({ each: true })
   imageUrls?: string[];
 
+  @ApiPropertyOptional({ type: [String], description: 'Stable ProductImage IDs assigned to this variant.' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  imageIds?: string[];
+
   
   @ApiPropertyOptional()
   @IsOptional()

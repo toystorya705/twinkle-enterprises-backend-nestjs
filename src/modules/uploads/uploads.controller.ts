@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -13,6 +14,11 @@ import { UploadsService } from './uploads.service';
 @Controller('uploads')
 export class UploadsController {
   constructor(private readonly uploads: UploadsService) {}
+
+  @Get('config')
+  config() {
+    return this.uploads.configForClient();
+  }
 
   @Post()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

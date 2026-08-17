@@ -10,6 +10,7 @@ import { AuditModule } from './modules/audit/audit.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { DocumentsModule } from './modules/documents/documents.module';
 import { EnquiryModule } from './modules/enquiries/enquiries.module';
 import { EmailModule } from './modules/email/email.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
@@ -61,6 +62,7 @@ import { SeoModule } from './modules/seo/seo.module';
     PaymentsModule,
     ReportsModule,
     DashboardModule,
+    DocumentsModule,
     SettingsModule,
     UploadsModule,
     NotificationsModule,

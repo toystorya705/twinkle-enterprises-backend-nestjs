@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { CustomerType, LeadSource, Prisma, QuotationStatus } from '@prisma/client';
+import { CustomerType, DocumentType, LeadSource, Prisma, QuotationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   normalizeQuotationStatus,
@@ -11,6 +12,7 @@ import {
   QuotationItemDto,
 } from './dto/create-quotation.dto';
 import { UpdateQuotationDto } from './dto/update-quotation.dto';
+import { CustomerResolutionService } from '../customers/customer-resolution.service';
 import {
   CreateCustomerDto
 } from '../customers/dto/create-customer.dto';
@@ -27,11 +29,16 @@ type QuotationTotalItem = {
   unitPrice?: number | null;
   price?: number | null;
   quantity?: number | null;
+  discount?: number | null;
 };
 
 @Injectable()
 export class QuotationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly customerResolution: CustomerResolutionService,
+    private readonly config: ConfigService,
+  ) {}
 
   async findAll() {
     const quotations = await this.prisma.quotation.findMany({
@@ -69,6 +76,7 @@ export class QuotationsService {
         data: {
           id: randomUUID(),
           quotationNumber: await this.nextQuotationNumber(tx),
+          documentType: normalizeDocumentType(dto.documentType),
           customerName: dto.customerName ?? '',
           customerEmail: dto.customerEmail,
           customerPhone: dto.customerPhone,
@@ -82,6 +90,10 @@ export class QuotationsService {
           total: totals.grandTotal,
           grandTotal: totals.grandTotal,
           pdfUrl: dto.pdfUrl ?? null,
+          showGst: dto.showGst ?? false,
+          showTerms: dto.showTerms ?? true,
+          showCompanyBranding: dto.showCompanyBranding ?? false,
+          companyGstNumber: dto.companyGstNumber ?? this.config.get<string>('company.gstNumber') ?? null,
           createdById: dto.createdById ?? null,
           status,
           expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
@@ -111,13 +123,16 @@ export class QuotationsService {
       const status = dto.status ? normalizeQuotationStatus(dto.status) : existing?.status;
       const effectiveItems = items ?? existing?.QuotationItem.map((item) => ({
         productId: item.productId,
+        variantId: item.variantId,
         name: item.name,
         sku: item.sku ?? undefined,
+        variantLabel: item.variantLabel,
         image: item.image,
         description: item.description,
         quantity: item.quantity,
         unit: item.unit?.toLowerCase(),
-          unitPrice: item.price,
+        unitPrice: item.price,
+        discount: item.discount ?? undefined,
         })) ?? [];
       const totals = this.calculateTotals(effectiveItems, dto, existing ?? undefined);
       const customerId =
@@ -141,6 +156,7 @@ export class QuotationsService {
         where: { id },
         data: {
           customerName: dto.customerName,
+          documentType: dto.documentType ? normalizeDocumentType(dto.documentType) : undefined,
           customerEmail: dto.customerEmail,
           customerPhone: dto.customerPhone,
           customerCountry: dto.customerCountry,
@@ -153,6 +169,10 @@ export class QuotationsService {
           total: totals.grandTotal,
           grandTotal: totals.grandTotal,
           pdfUrl: dto.pdfUrl,
+          showGst: dto.showGst,
+          showTerms: dto.showTerms,
+          showCompanyBranding: dto.showCompanyBranding,
+          companyGstNumber: dto.companyGstNumber,
           createdById: dto.createdById,
           status: dto.status ? status : undefined,
           expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
@@ -187,9 +207,13 @@ export class QuotationsService {
   private itemWrite(item: QuotationItemDto) {
     const price = item.unitPrice ?? item.price ?? 0;
     const quantity = item.quantity ?? 1;
+    const discount = item.discount ?? 0;
+    const gross = quantity * price;
+    const total = Math.max(0, gross - gross * (discount / 100));
     return {
       id: randomUUID(),
       productId: item.productId ?? null,
+      variantId: item.variantId ?? null,
       name: item.name,
       sku: item.sku,
       variantLabel: item.variantLabel ?? null,
@@ -198,7 +222,8 @@ export class QuotationsService {
       quantity,
       unit: item.unit ? normalizeUnit(item.unit) : null,
       price,
-      total: quantity * price,
+      discount,
+      total,
     };
   }
 
@@ -206,22 +231,24 @@ export class QuotationsService {
     return items.reduce((sum, item) => {
       const price = item.unitPrice ?? item.price ?? 0;
       const quantity = item.quantity ?? 1;
-      return sum + quantity * price;
+      const gross = quantity * price;
+      return sum + Math.max(0, gross - gross * ((item.discount ?? 0) / 100));
     }, 0);
   }
 
   private calculateTotals(
     items: QuotationTotalItem[],
     dto: Partial<CreateQuotationDto>,
-    existing?: Pick<QuotationWithItems, 'subtotal' | 'discountAmount' | 'discountPercent' | 'gstPercent' | 'gstAmount' | 'grandTotal' | 'total'>,
+    existing?: Pick<QuotationWithItems, 'subtotal' | 'discountAmount' | 'discountPercent' | 'gstPercent' | 'gstAmount' | 'grandTotal' | 'total' | 'showGst'>,
   ) {
     const subtotal = dto.subtotal ?? (items.length ? this.calculateSubtotal(items) : existing?.subtotal ?? 0);
     const discountPercent = dto.discountPercent ?? existing?.discountPercent ?? 0;
     const discountAmount = dto.discountAmount ?? existing?.discountAmount ?? (subtotal * discountPercent) / 100;
     const taxable = Math.max(subtotal - discountAmount, 0);
-    const gstPercent = dto.gstPercent ?? existing?.gstPercent ?? 18;
-    const gstAmount = dto.gstAmount ?? existing?.gstAmount ?? (taxable * gstPercent) / 100;
-    const grandTotal = dto.grandTotal ?? dto.total ?? existing?.grandTotal ?? taxable + gstAmount;
+    const showGst = dto.showGst ?? existing?.showGst ?? false;
+    const gstPercent = showGst ? dto.gstPercent ?? existing?.gstPercent ?? 18 : 0;
+    const gstAmount = showGst ? dto.gstAmount ?? (taxable * gstPercent) / 100 : 0;
+    const grandTotal = dto.grandTotal ?? dto.total ?? (showGst ? taxable + gstAmount : taxable);
 
     return {
       subtotal,
@@ -237,6 +264,8 @@ export class QuotationsService {
     return {
       id: quotation.id,
       quotationNumber: quotation.quotationNumber,
+      documentType: quotation.documentType,
+      documentTitle: quotation.documentType === DocumentType.ESTIMATE ? 'ESTIMATE' : 'QUOTATION',
       customerName: quotation.customerName,
       customerEmail: quotation.customerEmail,
       customerPhone: quotation.customerPhone,
@@ -252,6 +281,10 @@ export class QuotationsService {
       total: quotation.total,
       grandTotal: quotation.grandTotal,
       pdfUrl: quotation.pdfUrl,
+      showGst: quotation.showGst,
+      showTerms: quotation.showTerms,
+      showCompanyBranding: quotation.showCompanyBranding,
+      companyGstNumber: quotation.companyGstNumber,
       createdById: quotation.createdById,
       status: quotation.status.toLowerCase(),
       createdAt: quotation.createdAt,
@@ -260,6 +293,7 @@ export class QuotationsService {
       items: quotation.QuotationItem.map((item) => ({
         id: item.id,
         productId: item.productId,
+        variantId: item.variantId,
         name: item.name,
         sku: item.sku,
         variantLabel: item.variantLabel,
@@ -268,6 +302,7 @@ export class QuotationsService {
         quantity: item.quantity,
         unit: item.unit?.toLowerCase(),
         unitPrice: item.price,
+        discount: item.discount ?? 0,
         totalPrice: item.total,
         createdAt: item.createdAt,
       })),
@@ -299,168 +334,51 @@ export class QuotationsService {
     dto: Partial<CreateQuotationDto>,
     items: QuotationItemDto[],
   ): Promise<string | null | undefined> {
-    const name = dto.customerName?.trim() || dto.customerEmail || dto.customerPhone || 'Quotation Customer';
     const type = items.length > 0 ? CustomerType.CUSTOMER : CustomerType.LEAD;
     const leadSource = normalizeLeadSource(dto.leadSource) ?? LeadSource.QUOTATION_ENQUIRY;
-    const data = {
-      name,
-      email: dto.customerEmail ?? null,
-      phone: dto.customerPhone ?? null,
-      address: dto.customerCity ?? null,
-      country: dto.customerCountry ?? null,
-      type,
+    return this.customerResolution.resolve(tx, {
+      customerId: dto.customerId,
+      name: dto.customerName,
+      email: dto.customerEmail,
+      phone: dto.customerPhone,
+      address: dto.customerCity,
+      country: dto.customerCountry,
+      addedById: dto.addedById,
+    }, {
+      targetType: type,
       leadSource,
-      isActive: true,
-      addedById: dto.addedById ?? null,
-      updatedAt: new Date(),
-    };
-
-    if (dto.customerId) {
-      const existing = await tx.customer.findUnique({
-        where: { id: dto.customerId },
-        select: { id: true },
-      });
-      if (existing) {
-        const customer = await tx.customer.update({
-          where: { id: dto.customerId },
-          data,
-          select: { id: true },
-        });
-        return customer.id;
-      }
-    }
-
-    const contactFilters = [
-      ...(dto.customerEmail ? [{ email: dto.customerEmail }] : []),
-      ...(dto.customerPhone ? [{ phone: dto.customerPhone }] : []),
-    ];
-    const existingByContact = contactFilters.length
-      ? await tx.customer.findFirst({
-          where: { OR: contactFilters },
-          select: { id: true },
-        })
-      : null;
-
-    if (existingByContact) {
-      const customer = await tx.customer.update({
-        where: { id: existingByContact.id },
-        data,
-        select: { id: true },
-      });
-      return customer.id;
-    }
-
-    const customer = await tx.customer.create({
-      data: {
-        id: randomUUID(),
-        ...data,
-      },
-      select: { id: true },
+      fallbackName: 'Quotation Customer',
     });
-    return customer.id;
   }
   async createLeadEnquiry(
   tx: Prisma.TransactionClient,
   dto: Partial<CreateCustomerDto> & Partial<UpdateCustomerDto> & { id?: string },
 ): Promise<string | null> {
-  const email = dto.email?.trim() || null;
-  const phone = dto.phone?.trim() || null;
-
-  const name =
-    dto.name?.trim() ||
-    email ||
-    phone ||
-    'Lead';
-
   const leadSource =
     normalizeLeadSource(dto.leadSource) ??
     LeadSource.WEBSITE;
-
-  const data = {
-    name,
-    email,
-    phone,
-    address: dto.address ?? dto.city ?? null,
-    country: dto.country ?? null,
+  return await this.customerResolution.resolve(tx, {
+    customerId: dto.id,
+    name: dto.name,
+    email: dto.email,
+    phone: dto.phone,
+    address: dto.address ?? dto.city,
+    country: dto.country,
+    addedById: dto.addedById,
+  }, {
+    targetType: CustomerType.LEAD,
     leadSource,
-    isActive: true,
-    addedById: dto.addedById ?? null,
-    updatedAt: new Date(),
-  };
-
-  // Update by ID
-  if (dto.id) {
-    const existing = await tx.customer.findUnique({
-      where: { id: dto.id },
-      select: { id: true, type: true },
-    });
-
-    if (existing) {
-      const customer = await tx.customer.update({
-        where: { id: existing.id },
-        data: {
-          ...data,
-          type:
-            existing.type === CustomerType.CUSTOMER
-              ? CustomerType.CUSTOMER
-              : CustomerType.LEAD,
-        },
-        select: { id: true },
-      });
-
-      return customer.id;
-    }
-  }
-
-  // Find by email/phone
-  const contactFilters = [
-    ...(email ? [{ email }] : []),
-    ...(phone ? [{ phone }] : []),
-  ];
-
-  if (contactFilters.length) {
-    const existing = await tx.customer.findFirst({
-      where: {
-        OR: contactFilters,
-      },
-      select: {
-        id: true,
-        type: true,
-      },
-    });
-
-    if (existing) {
-      const customer = await tx.customer.update({
-        where: { id: existing.id },
-        data: {
-          ...data,
-          type:
-            existing.type === CustomerType.CUSTOMER
-              ? CustomerType.CUSTOMER
-              : CustomerType.LEAD,
-        },
-        select: { id: true },
-      });
-
-      return customer.id;
-    }
-  }
-
-  // Create new lead
-  const customer = await tx.customer.create({
-    data: {
-      id: randomUUID(),
-      ...data,
-      type: CustomerType.LEAD,
-    },
-    select: { id: true },
-  });
-
-  return customer.id;
+    fallbackName: 'Lead',
+  }) ?? null;
 }
 }
 
 function normalizeLeadSource(value?: string | null): LeadSource {
   const normalized = value?.toUpperCase();
   return Object.values(LeadSource).find((entry) => entry === normalized) ?? LeadSource.QUOTATION_ENQUIRY;
+}
+
+function normalizeDocumentType(value?: string | null): DocumentType {
+  const normalized = value?.toUpperCase();
+  return normalized === DocumentType.ESTIMATE ? DocumentType.ESTIMATE : DocumentType.QUOTATION;
 }

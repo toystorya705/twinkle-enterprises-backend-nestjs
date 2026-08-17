@@ -25,6 +25,11 @@ export class CreateCustomerDto {
   @IsString()
   company?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  gstNumber?: string | null;
+
   @ApiPropertyOptional({ enum: ['hotel', 'restaurant', 'catering', 'retail', 'other'] })
   @IsOptional()
   @IsString()

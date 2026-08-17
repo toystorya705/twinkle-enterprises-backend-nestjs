@@ -36,6 +36,7 @@ model Customer {
   addedById    String?
   businessType BusinessType?
   deletedAt    DateTime?
+  gstNumber    String?
   User         User?         @relation(fields: [addedById], references: [id])
   Enquiry      Enquiry[]
   Invoice      Invoice[]
@@ -214,31 +215,36 @@ model ProductVideo {
 }
 
 model Quotation {
-  id              String          @id
-  quotationNumber String?         @unique
-  customerName    String
-  customerEmail   String?
-  customerPhone   String?
-  subtotal        Float           @default(0)
-  total           Float           @default(0)
-  status          QuotationStatus @default(DRAFT)
-  expiresAt       DateTime?
-  customerId      String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime
-  customerCountry String?
-  discountAmount  Float           @default(0)
-  discountPercent Float           @default(0)
-  gstPercent      Float           @default(18)
-  gstAmount       Float           @default(0)
-  grandTotal      Float           @default(0)
-  pdfUrl          String?
-  createdById     String?
-  Enquiry         Enquiry[]
-  User            User?           @relation(fields: [createdById], references: [id])
-  Customer        Customer?       @relation(fields: [customerId], references: [id])
-  QuotationItem   QuotationItem[]
-  QuotationNote   QuotationNote[]
+  id                  String          @id
+  quotationNumber     String?         @unique
+  customerName        String
+  customerEmail       String?
+  customerPhone       String?
+  subtotal            Float           @default(0)
+  total               Float           @default(0)
+  status              QuotationStatus @default(DRAFT)
+  expiresAt           DateTime?
+  customerId          String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime
+  customerCountry     String?
+  discountAmount      Float           @default(0)
+  discountPercent     Float           @default(0)
+  gstPercent          Float           @default(18)
+  gstAmount           Float           @default(0)
+  grandTotal          Float           @default(0)
+  pdfUrl              String?
+  createdById         String?
+  documentType        DocumentType    @default(QUOTATION)
+  showGst             Boolean         @default(false)
+  showTerms           Boolean         @default(true)
+  showCompanyBranding Boolean         @default(false)
+  companyGstNumber    String?
+  Enquiry             Enquiry[]
+  User                User?           @relation(fields: [createdById], references: [id])
+  Customer            Customer?       @relation(fields: [customerId], references: [id])
+  QuotationItem       QuotationItem[]
+  QuotationNote       QuotationNote[]
 }
 
 model QuotationItem {
@@ -255,6 +261,8 @@ model QuotationItem {
   quotationId  String
   variantLabel String?
   createdAt    DateTime  @default(now())
+  variantId    String?
+  discount     Float?    @default(0)
   Quotation    Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
 }
 
@@ -431,6 +439,7 @@ model Variant {
   sortOrder         Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @default(now())
+  imageIds          String[] @default([])
   Product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
 
@@ -496,6 +505,11 @@ enum QuotationStatus {
   SENT
   ACCEPTED
   DECLINED
+}
+
+enum DocumentType {
+  QUOTATION
+  ESTIMATE
 }
 
 enum UnitType {

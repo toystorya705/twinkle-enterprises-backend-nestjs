@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CustomerType, LeadSource, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CustomerResolutionService } from '../customers/customer-resolution.service';
 import {
   normalizeInvoiceStatus,
   normalizePaymentStatus,
@@ -18,7 +19,10 @@ type InvoiceWithItems = Prisma.InvoiceGetPayload<{
 
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly customerResolution: CustomerResolutionService,
+  ) {}
 
   async findAll() {
     const invoices = await this.prisma.invoice.findMany({
@@ -204,88 +208,22 @@ export class InvoicesService {
     dto: Partial<CreateInvoiceDto>,
     paymentStatus: PaymentStatus,
   ): Promise<string | undefined> {
-    const name = dto.customerName?.trim();
-    const email = (dto.email ?? dto.customerEmail)?.trim() || null;
-    const phone = dto.phone?.trim() || null;
-
-    if (!email && !phone) {
-      if (!dto.customerId) return undefined;
-      const existing = await tx.customer.findUnique({
-        where: { id: dto.customerId },
-        select: { id: true },
-      });
-      return existing?.id;
-    }
-
     const targetType =
       paymentStatus === PaymentStatus.PAID || paymentStatus === PaymentStatus.PARTIAL
         ? CustomerType.CUSTOMER
         : CustomerType.LEAD;
-
-    const data = {
-      name: name || dto.email || dto.customerEmail || dto.phone || 'Invoice Customer',
-      email,
-      phone,
-      company: dto.company ?? null,
-      address: dto.address ?? null,
-      isActive: true,
+    return this.customerResolution.resolve(tx, {
+      customerId: dto.customerId,
+      name: dto.customerName,
+      email: dto.email ?? dto.customerEmail,
+      phone: dto.phone,
+      company: dto.company,
+      address: dto.address,
+    }, {
+      targetType,
       leadSource: LeadSource.MANUAL,
-      updatedAt: new Date(),
-    };
-
-    if (dto.customerId) {
-      const existing = await tx.customer.findUnique({
-        where: { id: dto.customerId },
-        select: { id: true, type: true },
-      });
-
-      if (existing) {
-        const customer = await tx.customer.update({
-          where: { id: dto.customerId },
-          data: {
-            ...data,
-            type: existing.type === CustomerType.CUSTOMER ? CustomerType.CUSTOMER : targetType,
-          },
-          select: { id: true },
-        });
-        return customer.id;
-      }
-    }
-
-    const matches = [
-      ...(data.email ? [{ email: { equals: data.email, mode: Prisma.QueryMode.insensitive } }] : []),
-      ...(data.phone ? [{ phone: data.phone }] : []),
-    ];
-
-    const existing = matches.length
-      ? await tx.customer.findFirst({
-          where: { OR: matches },
-          select: { id: true, type: true },
-        })
-      : null;
-
-    if (existing) {
-      const customer = await tx.customer.update({
-        where: { id: existing.id },
-        data: {
-          ...data,
-          type: existing.type === CustomerType.CUSTOMER ? CustomerType.CUSTOMER : targetType,
-        },
-        select: { id: true },
-      });
-      return customer.id;
-    }
-
-    const customer = await tx.customer.create({
-      data: {
-        id: randomUUID(),
-        ...data,
-        type: targetType,
-      },
-      select: { id: true },
+      fallbackName: 'Invoice Customer',
     });
-
-    return customer.id;
   }
 
   private toFrontendInvoice(invoice: InvoiceWithItems) {

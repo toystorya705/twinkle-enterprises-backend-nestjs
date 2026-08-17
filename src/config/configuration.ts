@@ -14,8 +14,13 @@ export default () => ({
     rememberMeRefreshExpiresInDays: Number(process.env.JWT_REMEMBER_ME_EXPIRES_IN_DAYS ?? 30),
   },
   uploads: {
+    maxImageUploadSizeMb: Number(process.env.MAX_IMAGE_UPLOAD_SIZE_MB ?? 25),
+    maxVideoUploadSizeMb: Number(process.env.MAX_VIDEO_UPLOAD_SIZE_MB ?? 100),
     destination: process.env.UPLOAD_DESTINATION ?? 'uploads',
-    maxFileSize: Number(process.env.UPLOAD_MAX_FILE_SIZE ?? 10485760),
+    maxFileSize: Math.max(
+      Number(process.env.MAX_IMAGE_UPLOAD_SIZE_MB ?? 25),
+      Number(process.env.MAX_VIDEO_UPLOAD_SIZE_MB ?? 100),
+    ) * 1024 * 1024,
     publicBaseUrl: process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT ?? 3000}`,
     allowedMimeTypes: (process.env.UPLOAD_ALLOWED_MIME_TYPES ?? 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm')
       .split(',')
@@ -24,6 +29,9 @@ export default () => ({
   },
   frontend: {
     baseUrl: process.env.FRONTEND_BASE_URL ?? 'http://localhost:5173',
+  },
+  company: {
+    gstNumber: process.env.COMPANY_GST_NUMBER ?? '',
   },
   email: {
     host: process.env.SMTP_HOST,

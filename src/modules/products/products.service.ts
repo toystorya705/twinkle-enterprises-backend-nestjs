@@ -146,9 +146,6 @@ export class ProductsService {
     };
 
     const product = await this.prisma.transaction(async (tx) => {
-      if (dto.variants) {
-        await tx.variant.deleteMany({ where: { productId: id } });
-      }
       if (dto.specifications) {
         await tx.specification.deleteMany({ where: { productId: id } });
       }
@@ -159,17 +156,25 @@ export class ProductsService {
         await tx.productVideo.deleteMany({ where: { productId: id } });
       }
 
-      return tx.product.update({
+      const updated = await tx.product.update({
         where: { id },
         data: {
           ...data,
-          Variant: this.variantWrites(dto.variants, productSku),
           Specification: this.specificationWrites(dto.specifications),
           ProductImage: this.imageWrites(dto.images),
           ProductVideo: this.videoWrites(dto.videos),
         },
         include: productInclude,
       });
+
+      if (dto.variants) {
+        await this.syncVariants(tx, id, dto.variants, productSku);
+        const refreshed = await tx.product.findUnique({ where: { id }, include: productInclude });
+        if (!refreshed) throw new NotFoundException('Product not found after update');
+        return refreshed;
+      }
+
+      return updated;
     });
 
     return this.toFrontendProduct(product);
@@ -305,25 +310,45 @@ export class ProductsService {
     dto: CreateProductDto,
     sku: string,
   ): Promise<void> {
-    const variants = this.variantRows(dto.variants, sku, productId);
     const specifications = this.specificationRows(dto.specifications, productId);
     const images = this.imageRows(dto.images, productId);
     const videos = this.videoRows(dto.videos, productId);
 
-    if (variants.length) await tx.variant.createMany({ data: variants });
     if (specifications.length) await tx.specification.createMany({ data: specifications });
     if (images.length) await tx.productImage.createMany({ data: images });
     if (videos.length) await tx.productVideo.createMany({ data: videos });
+    await this.syncVariants(tx, productId, dto.variants ?? [], sku);
   }
 
-  private variantWrites(variants?: CreateProductDto['variants'], productSku?: string) {
-    if (!variants?.length) {
-      return undefined;
+  private async syncVariants(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    variants: CreateProductDto['variants'],
+    productSku: string,
+  ): Promise<void> {
+    if (!variants) {
+      return;
     }
 
-    return {
-      create: variants.map((variant, index) => ({
-        id: randomUUID(),
+    const existingImages = await tx.productImage.findMany({
+      where: { productId },
+      select: { id: true, url: true },
+    });
+    const validImageIds = new Set(existingImages.map((image) => image.id));
+    const imageIdByUrl = new Map<string, string>();
+    existingImages.forEach((image) => {
+      imageIdByUrl.set(image.url, image.id);
+      const publicUrl = this.publicMediaUrl(image.url);
+      if (publicUrl) imageIdByUrl.set(publicUrl, image.id);
+    });
+
+    const seenIds = new Set<string>();
+    for (const [index, variant] of variants.entries()) {
+      const id = variant.id ?? randomUUID();
+      seenIds.add(id);
+      const imageIds = this.resolveVariantImageIds(variant, validImageIds, imageIdByUrl);
+      const imageUrls = this.resolveVariantImageUrls(variant);
+      const data = {
         name: variant.name ?? variant.label ?? 'Default',
         sku: variant.sku?.trim() || (productSku ? this.skus.suggestVariantSku(productSku, variant.name ?? variant.label, index + 1) : undefined),
         price: variant.price,
@@ -331,40 +356,69 @@ export class ProductsService {
         lowStockThreshold: variant.lowStockThreshold ?? 5,
         unit: variant.unit ? normalizeUnit(variant.unit) : undefined,
         customUnit: variant.customUnit,
-        imageUrls: variant.imageUrls?.length
-          ? variant.imageUrls.map((url) => this.normalizeMediaPath(url)).filter((url): url is string => !!url)
-          : variant.imageUrl
-            ? [this.normalizeMediaPath(variant.imageUrl)].filter((url): url is string => !!url)
-            : [],
-        sortOrder: index,
+        imageUrls,
+        imageIds,
+        sortOrder: variant.sortOrder ?? index,
         updatedAt: new Date(),
-      })),
-    };
+      };
+
+      await tx.variant.upsert({
+        where: { id },
+        update: {
+          name: data.name,
+          sku: data.sku,
+          price: data.price,
+          stockQuantity: data.stockQuantity,
+          lowStockThreshold: data.lowStockThreshold,
+          unit: data.unit,
+          customUnit: data.customUnit,
+          imageUrls: data.imageUrls,
+          imageIds: data.imageIds,
+          sortOrder: data.sortOrder,
+          updatedAt: data.updatedAt,
+        },
+        create: {
+          ...data,
+          id,
+          productId,
+        },
+      });
+    }
+
+    await tx.variant.deleteMany({
+      where: {
+        productId,
+        id: { notIn: [...seenIds] },
+      },
+    });
   }
 
-  private variantRows(
-    variants: CreateProductDto['variants'],
-    productSku: string,
-    productId: string,
-  ): Prisma.VariantCreateManyInput[] {
-    return (variants ?? []).map((variant, index) => ({
-      id: randomUUID(),
-      productId,
-      name: variant.name ?? variant.label ?? 'Default',
-      sku: variant.sku?.trim() || this.skus.suggestVariantSku(productSku, variant.name ?? variant.label, index + 1),
-      price: variant.price,
-      stockQuantity: variant.stockQuantity ?? 0,
-      lowStockThreshold: variant.lowStockThreshold ?? 5,
-      unit: variant.unit ? normalizeUnit(variant.unit) : undefined,
-      customUnit: variant.customUnit,
-      imageUrls: variant.imageUrls?.length
-        ? variant.imageUrls.map((url) => this.normalizeMediaPath(url)).filter((url): url is string => !!url)
-        : variant.imageUrl
-          ? [this.normalizeMediaPath(variant.imageUrl)].filter((url): url is string => !!url)
-          : [],
-      sortOrder: index,
-      updatedAt: new Date(),
-    }));
+  private resolveVariantImageUrls(variant: NonNullable<CreateProductDto['variants']>[number]): string[] {
+    return variant.imageUrls?.length
+      ? variant.imageUrls.map((url) => this.normalizeMediaPath(url)).filter((url): url is string => !!url)
+      : variant.imageUrl
+        ? [this.normalizeMediaPath(variant.imageUrl)].filter((url): url is string => !!url)
+        : [];
+  }
+
+  private resolveVariantImageIds(
+    variant: NonNullable<CreateProductDto['variants']>[number],
+    validImageIds: Set<string>,
+    imageIdByUrl: Map<string, string>,
+  ): string[] {
+    const ids = (variant.imageIds ?? []).filter((id) => validImageIds.has(id));
+    if (ids.length) {
+      return [...new Set(ids)];
+    }
+
+    const legacyUrls = variant.imageUrls?.length ? variant.imageUrls : variant.imageUrl ? [variant.imageUrl] : [];
+    return [
+      ...new Set(
+        legacyUrls
+          .map((url) => imageIdByUrl.get(url) ?? imageIdByUrl.get(this.normalizeMediaPath(url) ?? ''))
+          .filter((id): id is string => !!id),
+      ),
+    ];
   }
 
   private async assertSkuAvailability(
@@ -460,7 +514,7 @@ export class ProductsService {
       const url = this.normalizeMediaPath(image.url);
       if (url) {
         rows.push({
-          id: randomUUID(),
+          id: image.id ?? randomUUID(),
           url,
           sortOrder: image.sortOrder ?? index,
           isPrimary: image.isPrimary ?? index === 0,
@@ -486,7 +540,7 @@ export class ProductsService {
       const url = this.normalizeMediaPath(image.url);
       if (url) {
         rows.push({
-          id: randomUUID(),
+          id: image.id ?? randomUUID(),
           productId,
           url,
           sortOrder: image.sortOrder ?? index,
@@ -536,6 +590,24 @@ export class ProductsService {
   }
 
   private toFrontendProduct(product: ProductWithRelations) {
+    const sortedVariants = [...product.Variant].sort((a, b) => a.sortOrder - b.sortOrder);
+    const sortedImages = [...product.ProductImage].sort((a, b) => a.sortOrder - b.sortOrder);
+    const imageById = new Map(sortedImages.map((image) => [image.id, image]));
+    const variantStockStatuses = sortedVariants.map((variant) =>
+      this.inventory.stockStatus(variant.stockQuantity, variant.lowStockThreshold),
+    );
+    const hasVariants = sortedVariants.length > 0;
+    const aggregateStockQuantity = hasVariants
+      ? sortedVariants.reduce((total, variant) => total + (variant.stockQuantity ?? 0), 0)
+      : product.stockQuantity ?? 0;
+    const aggregateStockStatus = hasVariants
+      ? variantStockStatuses.every((status) => status === 'out_of_stock')
+        ? 'out_of_stock'
+        : variantStockStatuses.some((status) => status !== 'in_stock')
+          ? 'low_stock'
+          : 'in_stock'
+      : this.inventory.stockStatus(product.stockQuantity, product.lowStockThreshold);
+
     return {
       id: product.id,
       name: product.name,
@@ -544,11 +616,11 @@ export class ProductsService {
       brand: product.brand,
       price: product.price ?? 0,
       unit: product.unit.toLowerCase(),
-      stockQuantity: product.stockQuantity ?? 0,
+      stockQuantity: aggregateStockQuantity,
       lowStockThreshold: product.lowStockThreshold ?? 5,
       customUnit: product.customUnit,
       status: product.status.toLowerCase(),
-      stockStatus: this.inventory.stockStatus(product.stockQuantity, product.lowStockThreshold),
+      stockStatus: aggregateStockStatus,
       deletedAt: product.status === ProductStatus.DELETED ? product.updatedAt : null,
       deletedBy: null,
       categoryId: product.categoryId,
@@ -564,7 +636,17 @@ export class ProductsService {
       seoTitle: product.seoTitle,
       seoDescription: product.seoDescription,
       seoKeywords: product.seoKeywords,
-      variants: product.Variant.map((variant) => ({
+      variants: sortedVariants.map((variant) => {
+        const resolvedImages = variant.imageIds
+          .map((id) => imageById.get(id))
+          .filter((image): image is (typeof sortedImages)[number] => !!image);
+        const publicVariantUrls = resolvedImages.length
+          ? resolvedImages.map((image) => this.publicMediaUrl(image.url))
+          : variant.imageUrls?.length
+            ? variant.imageUrls.map((url) => this.publicMediaUrl(url))
+            : [];
+
+        return ({
         id: variant.id,
         name: variant.name,
         label: variant.name,
@@ -574,20 +656,24 @@ export class ProductsService {
         lowStockThreshold: variant.lowStockThreshold ?? 5,
         unit: variant.unit?.toLowerCase(),
         customUnit: variant.customUnit,
-        imageUrl: this.publicMediaUrl(variant.imageUrls[0]) ?? null,
-        imageUrls: variant.imageUrls?.length
-          ? variant.imageUrls.map((url) => this.publicMediaUrl(url))
-          : [],
+        imageUrl: publicVariantUrls[0] ?? null,
+        imageUrls: publicVariantUrls,
+        imageIds: variant.imageIds?.length
+          ? variant.imageIds
+          : this.resolveVariantImageIds(
+              { imageUrls: variant.imageUrls },
+              new Set(sortedImages.map((image) => image.id)),
+              new Map(sortedImages.flatMap((image) => [[image.url, image.id], [this.publicMediaUrl(image.url), image.id]])),
+            ),
         stockStatus: this.inventory.stockStatus(variant.stockQuantity, variant.lowStockThreshold),
         sortOrder: variant.sortOrder,
         createdAt: variant.createdAt,
         updatedAt: variant.updatedAt,
-      })),
-      images: product.ProductImage
-        .sort((a, b) => a.sortOrder - b.sortOrder)
+      });
+      }),
+      images: sortedImages
         .map((image) => this.publicMediaUrl(image.url)),
-      imageObjects: product.ProductImage
-        .sort((a, b) => a.sortOrder - b.sortOrder)
+      imageObjects: sortedImages
         .map((image) => ({
           id: image.id,
           url: this.publicMediaUrl(image.url),
