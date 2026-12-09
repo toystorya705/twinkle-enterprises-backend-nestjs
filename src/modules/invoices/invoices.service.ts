@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CustomerType, LeadSource, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -46,11 +46,14 @@ export class InvoicesService {
   }
 
   async create(dto: CreateInvoiceDto) {
+    this.assertEwayBillDate(dto.ewayBillNo, dto.dated);
     const items = dto.items ?? [];
     const subtotal = this.calculateSubtotal(items);
     const cgst = dto.cgst ?? 0;
     const sgst = dto.sgst ?? 0;
-    const total = subtotal + cgst + sgst;
+    const igst = dto.igst ?? 0;
+    const roundedOff = dto.roundedOff ?? 0;
+    const total = roundMoney(subtotal + cgst + sgst + igst + roundedOff);
     const paymentStatus = normalizePaymentStatus(dto.paymentStatus);
 
     const invoice = await this.prisma.transaction(async (tx) => {
@@ -66,14 +69,23 @@ export class InvoicesService {
           phone: dto.phone,
           company: dto.company,
           address: dto.address ?? null,
+          gstNumber: dto.gstNumber?.trim().toUpperCase() || null,
           customerId,
           subtotal,
           cgst,
           sgst,
           total,
+          roundedOff,
           paymentStatus,
           status: normalizeInvoiceStatus(dto.status),
           showLogo: dto.showLogo ?? false,
+          ewayBillNo: dto.ewayBillNo,
+          transport: dto.transport,
+          vehicleNo: dto.vehicleNo,
+          station: dto.station,
+          placeOfSupply: dto.placeOfSupply,
+          dated: dto.dated ? new Date(dto.dated) : null,
+          igst,
           updatedAt: new Date(),
           InvoiceItem: { create: items.map((item) => this.itemWrite(item)) },
         },
@@ -86,12 +98,18 @@ export class InvoicesService {
 
   async update(id: string, dto: UpdateInvoiceDto) {
     await this.ensureExists(id);
+    this.assertEwayBillDate(dto.ewayBillNo, dto.dated);
     const items = dto.items;
     const subtotal = items ? this.calculateSubtotal(items) : undefined;
     const cgst = dto.cgst;
     const sgst = dto.sgst;
+    const igst = dto.igst;
 
     const invoice = await this.prisma.transaction(async (tx) => {
+      const existing = await tx.invoice.findUnique({
+        where: { id },
+        select: { roundedOff: true },
+      });
       if (items) {
         await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
       }
@@ -101,6 +119,7 @@ export class InvoicesService {
         dto,
         dto.paymentStatus ? normalizePaymentStatus(dto.paymentStatus) : PaymentStatus.UNPAID,
       );
+      const roundedOff = dto.roundedOff ?? existing?.roundedOff ?? 0;
 
       return tx.invoice.update({
         where: { id },
@@ -110,19 +129,28 @@ export class InvoicesService {
           phone: dto.phone,
           company: dto.company,
           address: dto.address,
+          gstNumber: dto.gstNumber === undefined ? undefined : dto.gstNumber?.trim().toUpperCase() || null,
           customerId,
           subtotal,
           cgst,
           sgst,
           total:
             subtotal !== undefined
-              ? subtotal + (cgst ?? 0) + (sgst ?? 0)
+              ? roundMoney(subtotal + (cgst ?? 0) + (sgst ?? 0) + (igst ?? 0) + roundedOff)
               : undefined,
+          roundedOff: dto.roundedOff,
           paymentStatus: dto.paymentStatus
             ? normalizePaymentStatus(dto.paymentStatus)
             : undefined,
           status: dto.status ? normalizeInvoiceStatus(dto.status) : undefined,
           showLogo: dto.showLogo,
+          ewayBillNo: dto.ewayBillNo,
+          transport: dto.transport,
+          vehicleNo: dto.vehicleNo,
+          station: dto.station,
+          placeOfSupply: dto.placeOfSupply,
+          dated: dto.dated === undefined ? undefined : dto.dated ? new Date(dto.dated) : null,
+          igst,
           InvoiceItem: items
             ? { create: items.map((item) => this.itemWrite(item)) }
             : undefined,
@@ -178,7 +206,7 @@ export class InvoicesService {
     const quantity = item.quantity ?? 1;
     const discount = item.discount ?? 0;
     const gross = quantity * price;
-    const lineTotal = gross - gross * (discount / 100);
+    const lineTotal = roundMoney(gross - gross * (discount / 100));
 
     return {
       id: randomUUID(),
@@ -195,12 +223,12 @@ export class InvoicesService {
   }
 
   private calculateSubtotal(items: InvoiceItemDto[]): number {
-    return items.reduce((sum, item) => {
+    return roundMoney(items.reduce((sum, item) => {
       const price = item.unitPrice ?? item.price ?? 0;
       const quantity = item.quantity ?? 1;
       const gross = quantity * price;
-      return sum + gross - gross * ((item.discount ?? 0) / 100);
-    }, 0);
+      return sum + roundMoney(gross - gross * ((item.discount ?? 0) / 100));
+    }, 0));
   }
 
   private async findOrCreateInvoiceCustomer(
@@ -219,11 +247,18 @@ export class InvoicesService {
       phone: dto.phone,
       company: dto.company,
       address: dto.address,
+      gstNumber: dto.gstNumber,
     }, {
       targetType,
       leadSource: LeadSource.MANUAL,
       fallbackName: 'Invoice Customer',
     });
+  }
+
+  private assertEwayBillDate(ewayBillNo?: string | null, dated?: string | null): void {
+    if (ewayBillNo?.trim() && !dated) {
+      throw new BadRequestException('Dated is required when E-Way Bill No. is provided');
+    }
   }
 
   private toFrontendInvoice(invoice: InvoiceWithItems) {
@@ -236,14 +271,23 @@ export class InvoicesService {
       phone: invoice.phone,
       company: invoice.company,
       address: invoice.address,
+      gstNumber: invoice.gstNumber,
       customerId: invoice.customerId,
       subtotal: invoice.subtotal,
       cgst: invoice.cgst ?? 0,
       sgst: invoice.sgst ?? 0,
       total: invoice.total,
+      roundedOff: invoice.roundedOff,
       paymentStatus: invoice.paymentStatus.toLowerCase(),
       status: invoice.status.toLowerCase(),
       showLogo: invoice.showLogo,
+      ewayBillNo: invoice.ewayBillNo,
+      transport: invoice.transport,
+      vehicleNo: invoice.vehicleNo,
+      station: invoice.station,
+      placeOfSupply: invoice.placeOfSupply,
+      dated: invoice.dated,
+      igst: invoice.igst ?? 0,
       createdAt: invoice.createdAt,
       items: invoice.InvoiceItem.map((item) => ({
         id: item.id,
@@ -261,4 +305,8 @@ export class InvoicesService {
       })),
     };
   }
+}
+
+function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }

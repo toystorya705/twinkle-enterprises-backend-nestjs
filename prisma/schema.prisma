@@ -97,13 +97,22 @@ model Invoice {
   email         String?
   company       String?
   address       String?
+  gstNumber     String?
   subtotal      Float
   cgst          Float?
   sgst          Float?
   total         Float
+  roundedOff    Float      @default(0)
   paymentStatus PaymentStatus
-  status        InvoiceStatus @default(ACTIVE)
+  status        InvoiceStatus @default(COMPLETED)
   showLogo      Boolean       @default(false)
+  ewayBillNo    String?
+  transport     String?
+  vehicleNo     String?
+  station       String?
+  placeOfSupply String?
+  dated         DateTime?
+  igst          Float?
   customerId    String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime
@@ -335,6 +344,31 @@ model Setting {
   updatedAt DateTime
 }
 
+model BusinessSettings {
+  id                  String   @id
+  businessName        String?
+  companyName         String?
+  email               String?
+  phone               String?
+  secondaryPhone      String?
+  businessAddress     String?
+  city                String?
+  state               String?
+  pinCode             String?
+  gstin               String?
+  accountHolderName   String?
+  bankName            String?
+  branchName          String?
+  accountNumber       String?
+  ifscCode            String?
+  companyLogoRef      String?
+  companyLogoUrl      String?
+  authorizedSignatureRef String?
+  authorizedSignatureUrl String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime
+}
+
 model Specification {
   id        String  @id
   key       String
@@ -473,6 +507,9 @@ enum Enquiry_type {
 }
 
 enum InvoiceStatus {
+  DRAFT
+  PENDING
+  COMPLETED
   ACTIVE
   CANCELLED
 }

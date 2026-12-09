@@ -1,0 +1,7 @@
+ALTER TABLE "Invoice" ADD COLUMN "ewayBillNo" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "transport" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "vehicleNo" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "station" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "placeOfSupply" TEXT;
+ALTER TABLE "Invoice" ADD COLUMN "dated" TIMESTAMP(3);
+ALTER TABLE "Invoice" ADD COLUMN "igst" DOUBLE PRECISION;

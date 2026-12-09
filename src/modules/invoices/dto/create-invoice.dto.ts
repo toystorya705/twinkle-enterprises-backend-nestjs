@@ -1,13 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsEmail,
   IsNumber,
   IsObject,
+  IsDateString,
   IsOptional,
   IsString,
+  Matches,
   ValidateNested,
 } from 'class-validator';
 
@@ -111,6 +114,12 @@ export class CreateInvoiceDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @Matches(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i)
+  gstNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   customerId?: string;
 
   @ApiPropertyOptional()
@@ -142,6 +151,41 @@ export class CreateInvoiceDto {
   @IsOptional()
   @IsBoolean()
   showLogo?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  ewayBillNo?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  transport?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  vehicleNo?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  station?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string;
+  @ApiPropertyOptional({ format: 'date' })
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsOptional()
+  @IsDateString({ strict: false })
+  dated?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  igst?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  roundedOff?: number;
 
   @ApiProperty({ type: [InvoiceItemDto] })
   @IsArray()

@@ -21,9 +21,11 @@ export function normalizePaymentStatus(value?: string | null): PaymentStatus {
 }
 
 export function normalizeInvoiceStatus(value?: string | null): InvoiceStatus {
+  if (value?.toUpperCase() === InvoiceStatus.DRAFT || value?.toUpperCase() === InvoiceStatus.PENDING) return InvoiceStatus.PENDING;
+  if (value?.toUpperCase() === InvoiceStatus.ACTIVE || value?.toUpperCase() === InvoiceStatus.COMPLETED) return InvoiceStatus.COMPLETED;
   return value?.toUpperCase() === InvoiceStatus.CANCELLED
     ? InvoiceStatus.CANCELLED
-    : InvoiceStatus.ACTIVE;
+    : InvoiceStatus.COMPLETED;
 }
 
 export function normalizeQuotationStatus(value?: string | null): QuotationStatus {

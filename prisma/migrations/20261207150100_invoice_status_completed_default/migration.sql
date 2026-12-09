@@ -1,0 +1,2 @@
+UPDATE "Invoice" SET "status" = 'COMPLETED' WHERE "status" = 'ACTIVE';
+ALTER TABLE "Invoice" ALTER COLUMN "status" SET DEFAULT 'COMPLETED';
