@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { CustomerType, LeadSource, PaymentStatus, Prisma } from '@prisma/client';
+import { CustomerType, LeadSource, PaymentStatus, Prisma, QuotationStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CustomerResolutionService } from '../customers/customer-resolution.service';
 import {
@@ -60,8 +60,14 @@ export class InvoicesService {
     const invoice = await this.prisma.transaction(async (tx) => {
       const invoiceNumber = await this.generateInvoiceNumber(tx);
       const customerId = await this.findOrCreateInvoiceCustomer(tx, dto, paymentStatus);
+      const sourceQuotation = dto.quotationId
+        ? await tx.quotation.findUnique({ where: { id: dto.quotationId }, select: { id: true, quotationNumber: true } })
+        : null;
+      if (dto.quotationId && !sourceQuotation) {
+        throw new NotFoundException('Source quotation not found');
+      }
 
-      return tx.invoice.create({
+      const invoice = await tx.invoice.create({
         data: {
           id: randomUUID(),
           invoiceNumber,
@@ -72,6 +78,8 @@ export class InvoicesService {
           address: dto.address ?? null,
           gstNumber: dto.gstNumber?.trim().toUpperCase() || null,
           customerId,
+          quotationId: sourceQuotation?.id ?? null,
+          quotationNumber: sourceQuotation?.quotationNumber ?? dto.quotationNumber ?? null,
           subtotal,
           cgst,
           sgst,
@@ -92,6 +100,14 @@ export class InvoicesService {
         },
         include: invoiceInclude,
       });
+
+      if (sourceQuotation) {
+        await tx.quotation.update({
+          where: { id: sourceQuotation.id },
+          data: { status: QuotationStatus.ACCEPTED },
+        });
+      }
+      return invoice;
     });
 
     return this.toFrontendInvoice(invoice);
@@ -288,6 +304,8 @@ export class InvoicesService {
       address: invoice.address,
       gstNumber: invoice.gstNumber,
       customerId: invoice.customerId,
+      quotationId: invoice.quotationId,
+      quotationNumber: invoice.quotationNumber,
       subtotal: invoice.subtotal,
       cgst: invoice.cgst ?? 0,
       sgst: invoice.sgst ?? 0,

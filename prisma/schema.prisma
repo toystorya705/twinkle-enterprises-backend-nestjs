@@ -117,9 +117,14 @@ model Invoice {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime
   country       String?
+  quotationId   String?
+  quotationNumber String?
   Customer      Customer?     @relation(fields: [customerId], references: [id])
+  SourceQuotation Quotation?  @relation(fields: [quotationId], references: [id])
   InvoiceItem   InvoiceItem[]
   Payment       Payment[]
+
+  @@index([quotationId])
 }
 
 model InvoiceItem {
@@ -257,6 +262,7 @@ model Quotation {
   Customer            Customer?       @relation(fields: [customerId], references: [id])
   QuotationItem       QuotationItem[]
   QuotationNote       QuotationNote[]
+  Invoice             Invoice[]
 }
 
 model QuotationItem {
