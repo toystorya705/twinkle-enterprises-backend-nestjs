@@ -48,6 +48,7 @@ export class InvoicesService {
   async create(dto: CreateInvoiceDto) {
     this.assertEwayBillDate(dto.ewayBillNo, dto.dated);
     const items = dto.items ?? [];
+    this.assertUniqueProductItems(items);
     const subtotal = this.calculateSubtotal(items);
     const cgst = dto.cgst ?? 0;
     const sgst = dto.sgst ?? 0;
@@ -100,6 +101,7 @@ export class InvoicesService {
     await this.ensureExists(id);
     this.assertEwayBillDate(dto.ewayBillNo, dto.dated);
     const items = dto.items;
+    if (items) this.assertUniqueProductItems(items);
     const subtotal = items ? this.calculateSubtotal(items) : undefined;
     const cgst = dto.cgst;
     const sgst = dto.sgst;
@@ -211,6 +213,7 @@ export class InvoicesService {
     return {
       id: randomUUID(),
       productId: item.productId ?? null,
+      variantId: item.variantId ?? null,
       name: item.name ?? item.description ?? 'Item',
       variant: item.variant,
       quantity,
@@ -255,6 +258,18 @@ export class InvoicesService {
     });
   }
 
+  private assertUniqueProductItems(items: InvoiceItemDto[]) {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (!item.productId) continue;
+      const key = `${item.productId}:${item.variantId || 'base'}`;
+      if (seen.has(key)) {
+        throw new BadRequestException('The same product or product variant cannot be added more than once.');
+      }
+      seen.add(key);
+    }
+  }
+
   private assertEwayBillDate(ewayBillNo?: string | null, dated?: string | null): void {
     if (ewayBillNo?.trim() && !dated) {
       throw new BadRequestException('Dated is required when E-Way Bill No. is provided');
@@ -292,6 +307,7 @@ export class InvoicesService {
       items: invoice.InvoiceItem.map((item) => ({
         id: item.id,
         productId: item.productId,
+        variantId: item.variantId,
         name: item.name,
         description: item.name,
         variant: item.variant,

@@ -1,0 +1,1 @@
+ALTER TABLE "public"."Quotation" ADD COLUMN "roundedOff" DOUBLE PRECISION NOT NULL DEFAULT 0;

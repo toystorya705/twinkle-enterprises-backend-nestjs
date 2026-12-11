@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { CustomerType, DocumentType, LeadSource, Prisma, QuotationStatus } from '@prisma/client';
@@ -63,6 +63,7 @@ export class QuotationsService {
 
   async create(dto: CreateQuotationDto) {
     const items = dto.items ?? [];
+    this.assertUniqueProductItems(items);
     const totals = this.calculateTotals(items, dto);
 
     const quotation = await this.prisma.transaction(async (tx) => {
@@ -89,11 +90,13 @@ export class QuotationsService {
           gstAmount: totals.gstAmount,
           total: totals.grandTotal,
           grandTotal: totals.grandTotal,
+          roundedOff: totals.roundedOff,
           pdfUrl: dto.pdfUrl ?? null,
           showGst: dto.showGst ?? false,
           showTerms: dto.showTerms ?? true,
           showCompanyBranding: dto.showCompanyBranding ?? false,
           companyGstNumber: dto.companyGstNumber ?? this.config.get<string>('company.gstNumber') ?? null,
+          placeOfSupply: dto.placeOfSupply ?? null,
           createdById: dto.createdById ?? null,
           status,
           expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
@@ -110,6 +113,7 @@ export class QuotationsService {
   async update(id: string, dto: UpdateQuotationDto) {
     await this.ensureExists(id);
     const items = dto.items;
+    if (items) this.assertUniqueProductItems(items);
 
     const quotation = await this.prisma.transaction(async (tx) => {
       if (items) {
@@ -133,6 +137,7 @@ export class QuotationsService {
         unit: item.unit?.toLowerCase(),
         unitPrice: item.price,
         discount: item.discount ?? undefined,
+        gstPercent: item.gstPercent ?? undefined,
         })) ?? [];
       const totals = this.calculateTotals(effectiveItems, dto, existing ?? undefined);
       const customerId =
@@ -168,11 +173,13 @@ export class QuotationsService {
           gstAmount: totals.gstAmount,
           total: totals.grandTotal,
           grandTotal: totals.grandTotal,
+          roundedOff: totals.roundedOff,
           pdfUrl: dto.pdfUrl,
           showGst: dto.showGst,
           showTerms: dto.showTerms,
           showCompanyBranding: dto.showCompanyBranding,
           companyGstNumber: dto.companyGstNumber,
+          placeOfSupply: dto.placeOfSupply,
           createdById: dto.createdById,
           status: dto.status ? status : undefined,
           expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : undefined,
@@ -223,8 +230,21 @@ export class QuotationsService {
       unit: item.unit ? normalizeUnit(item.unit) : null,
       price,
       discount,
+      gstPercent: item.gstPercent ?? 18,
       total,
     };
+  }
+
+  private assertUniqueProductItems(items: QuotationItemDto[]) {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (!item.productId) continue;
+      const key = `${item.productId}:${item.variantId || 'base'}`;
+      if (seen.has(key)) {
+        throw new BadRequestException('The same product or product variant cannot be added more than once.');
+      }
+      seen.add(key);
+    }
   }
 
   private calculateSubtotal(items: QuotationTotalItem[]): number {
@@ -239,7 +259,7 @@ export class QuotationsService {
   private calculateTotals(
     items: QuotationTotalItem[],
     dto: Partial<CreateQuotationDto>,
-    existing?: Pick<QuotationWithItems, 'subtotal' | 'discountAmount' | 'discountPercent' | 'gstPercent' | 'gstAmount' | 'grandTotal' | 'total' | 'showGst'>,
+    existing?: Pick<QuotationWithItems, 'subtotal' | 'discountAmount' | 'discountPercent' | 'gstPercent' | 'gstAmount' | 'grandTotal' | 'total' | 'showGst' | 'roundedOff'>,
   ) {
     const subtotal = dto.subtotal ?? (items.length ? this.calculateSubtotal(items) : existing?.subtotal ?? 0);
     const discountPercent = dto.discountPercent ?? existing?.discountPercent ?? 0;
@@ -248,7 +268,8 @@ export class QuotationsService {
     const showGst = dto.showGst ?? existing?.showGst ?? false;
     const gstPercent = showGst ? dto.gstPercent ?? existing?.gstPercent ?? 18 : 0;
     const gstAmount = showGst ? dto.gstAmount ?? (taxable * gstPercent) / 100 : 0;
-    const grandTotal = dto.grandTotal ?? dto.total ?? (showGst ? taxable + gstAmount : taxable);
+    const roundedOff = dto.roundedOff ?? existing?.roundedOff ?? 0;
+    const grandTotal = dto.grandTotal ?? dto.total ?? (showGst ? taxable + gstAmount : taxable) + roundedOff;
 
     return {
       subtotal,
@@ -256,6 +277,7 @@ export class QuotationsService {
       discountPercent,
       gstPercent,
       gstAmount,
+      roundedOff,
       grandTotal,
     };
   }
@@ -280,11 +302,13 @@ export class QuotationsService {
       gstAmount: quotation.gstAmount,
       total: quotation.total,
       grandTotal: quotation.grandTotal,
+      roundedOff: quotation.roundedOff,
       pdfUrl: quotation.pdfUrl,
       showGst: quotation.showGst,
       showTerms: quotation.showTerms,
       showCompanyBranding: quotation.showCompanyBranding,
       companyGstNumber: quotation.companyGstNumber,
+      placeOfSupply: quotation.placeOfSupply,
       createdById: quotation.createdById,
       status: quotation.status.toLowerCase(),
       createdAt: quotation.createdAt,
@@ -303,6 +327,7 @@ export class QuotationsService {
         unit: item.unit?.toLowerCase(),
         unitPrice: item.price,
         discount: item.discount ?? 0,
+        gstPercent: item.gstPercent ?? 18,
         totalPrice: item.total,
         createdAt: item.createdAt,
       })),

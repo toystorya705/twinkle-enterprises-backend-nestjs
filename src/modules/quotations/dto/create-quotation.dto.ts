@@ -70,6 +70,11 @@ export class QuotationItemDto {
   @IsNumber()
   discount?: number;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  gstPercent?: number;
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsNumber()
@@ -106,6 +111,11 @@ export class CreateQuotationDto {
   @IsOptional()
   @IsString()
   customerCountry?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  placeOfSupply?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -156,6 +166,11 @@ export class CreateQuotationDto {
   @IsOptional()
   @IsNumber()
   grandTotal?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber()
+  roundedOff?: number;
 
   @ApiPropertyOptional()
   @IsOptional()

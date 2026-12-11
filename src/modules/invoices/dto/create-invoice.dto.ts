@@ -23,6 +23,11 @@ export class InvoiceItemDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  variantId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   name?: string;
 
   @ApiPropertyOptional()

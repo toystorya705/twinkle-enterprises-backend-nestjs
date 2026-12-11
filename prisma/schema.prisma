@@ -125,6 +125,7 @@ model Invoice {
 model InvoiceItem {
   id         String   @id
   productId  String?
+  variantId  String?
   name       String
   variant    String?
   quantity   Float
@@ -242,6 +243,7 @@ model Quotation {
   gstPercent          Float           @default(18)
   gstAmount           Float           @default(0)
   grandTotal          Float           @default(0)
+  roundedOff          Float           @default(0)
   pdfUrl              String?
   createdById         String?
   documentType        DocumentType    @default(QUOTATION)
@@ -249,6 +251,7 @@ model Quotation {
   showTerms           Boolean         @default(true)
   showCompanyBranding Boolean         @default(false)
   companyGstNumber    String?
+  placeOfSupply       String?
   Enquiry             Enquiry[]
   User                User?           @relation(fields: [createdById], references: [id])
   Customer            Customer?       @relation(fields: [customerId], references: [id])
@@ -272,6 +275,7 @@ model QuotationItem {
   createdAt    DateTime  @default(now())
   variantId    String?
   discount     Float?    @default(0)
+  gstPercent   Float     @default(18)
   Quotation    Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
 }
 
