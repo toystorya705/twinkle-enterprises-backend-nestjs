@@ -122,7 +122,7 @@ export class QuotationsService {
 
       const existing = await tx.quotation.findUnique({
         where: { id },
-        include: { QuotationItem: true },
+        include: { QuotationItem: true, Customer: true },
       });
       const status = dto.status ? normalizeQuotationStatus(dto.status) : existing?.status;
       const effectiveItems = items ?? existing?.QuotationItem.map((item) => ({
@@ -152,6 +152,8 @@ export class QuotationsService {
                   : existing?.customerPhone != null
                   ? String(existing.customerPhone)
                   : undefined,
+              customerCompany: dto.customerCompany ?? existing?.Customer?.company ?? undefined,
+              customerGstNumber: dto.customerGstNumber ?? existing?.Customer?.gstNumber ?? undefined,
               customerCountry: dto.customerCountry ?? existing?.customerCountry ?? undefined,
               customerId: dto.customerId ?? existing?.customerId ?? undefined,
             }, effectiveItems)
@@ -291,8 +293,10 @@ export class QuotationsService {
       customerName: quotation.customerName,
       customerEmail: quotation.customerEmail,
       customerPhone: quotation.customerPhone,
-      customerCity: null,
-      customerCountry: quotation.customerCountry,
+      customerCompany: quotation.Customer?.company ?? null,
+      customerGstNumber: quotation.Customer?.gstNumber ?? null,
+      customerCity: quotation.Customer?.address ?? null,
+      customerCountry: quotation.customerCountry ?? quotation.Customer?.country ?? null,
       customerMessage: null,
       customerId: quotation.customerId,
       subtotal: quotation.subtotal,
@@ -366,6 +370,8 @@ export class QuotationsService {
       name: dto.customerName,
       email: dto.customerEmail,
       phone: dto.customerPhone,
+      company: dto.customerCompany,
+      gstNumber: dto.customerGstNumber,
       address: dto.customerCity,
       country: dto.customerCountry,
       addedById: dto.addedById,

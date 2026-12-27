@@ -105,6 +105,16 @@ export class CreateQuotationDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  customerCompany?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  customerGstNumber?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   customerCity?: string | null;
 
   @ApiPropertyOptional()
