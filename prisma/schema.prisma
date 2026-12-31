@@ -90,39 +90,39 @@ model InventoryItem {
 }
 
 model Invoice {
-  id            String        @id
-  invoiceNumber String        @unique
-  customerName  String
-  phone         String?
-  email         String?
-  company       String?
-  address       String?
-  gstNumber     String?
-  subtotal      Float
-  cgst          Float?
-  sgst          Float?
-  total         Float
-  roundedOff    Float      @default(0)
-  paymentStatus PaymentStatus
-  status        InvoiceStatus @default(COMPLETED)
-  showLogo      Boolean       @default(false)
-  ewayBillNo    String?
-  transport     String?
-  vehicleNo     String?
-  station       String?
-  placeOfSupply String?
-  dated         DateTime?
-  igst          Float?
-  customerId    String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime
-  country       String?
-  quotationId   String?
+  id              String        @id
+  invoiceNumber   String        @unique
+  customerName    String
+  phone           String?
+  email           String?
+  company         String?
+  address         String?
+  gstNumber       String?
+  subtotal        Float
+  cgst            Float?
+  sgst            Float?
+  total           Float
+  roundedOff      Float         @default(0)
+  paymentStatus   PaymentStatus
+  status          InvoiceStatus @default(COMPLETED)
+  showLogo        Boolean       @default(false)
+  ewayBillNo      String?
+  transport       String?
+  vehicleNo       String?
+  station         String?
+  placeOfSupply   String?
+  dated           DateTime?
+  igst            Float?
+  customerId      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime
+  country         String?
+  quotationId     String?
   quotationNumber String?
-  Customer      Customer?     @relation(fields: [customerId], references: [id])
-  SourceQuotation Quotation?  @relation(fields: [quotationId], references: [id])
-  InvoiceItem   InvoiceItem[]
-  Payment       Payment[]
+  Customer        Customer?     @relation(fields: [customerId], references: [id])
+  SourceQuotation Quotation?    @relation(fields: [quotationId], references: [id])
+  InvoiceItem     InvoiceItem[]
+  Payment         Payment[]
 
   @@index([quotationId])
 }
@@ -206,6 +206,7 @@ model Product {
   Review            Review[]
   Specification     Specification[]
   Variant           Variant[]
+  CartItem          CartItem[]
 }
 
 model ProductImage {
@@ -355,28 +356,28 @@ model Setting {
 }
 
 model BusinessSettings {
-  id                  String   @id
-  businessName        String?
-  companyName         String?
-  email               String?
-  phone               String?
-  secondaryPhone      String?
-  businessAddress     String?
-  city                String?
-  state               String?
-  pinCode             String?
-  gstin               String?
-  accountHolderName   String?
-  bankName            String?
-  branchName          String?
-  accountNumber       String?
-  ifscCode            String?
-  companyLogoRef      String?
-  companyLogoUrl      String?
+  id                     String   @id
+  businessName           String?
+  companyName            String?
+  email                  String?
+  phone                  String?
+  secondaryPhone         String?
+  businessAddress        String?
+  city                   String?
+  state                  String?
+  pinCode                String?
+  gstin                  String?
+  accountHolderName      String?
+  bankName               String?
+  branchName             String?
+  accountNumber          String?
+  ifscCode               String?
+  companyLogoRef         String?
+  companyLogoUrl         String?
   authorizedSignatureRef String?
   authorizedSignatureUrl String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime
 }
 
 model Specification {
@@ -427,6 +428,7 @@ model User {
   other_User          User[]          @relation("UserToUser")
   Role                Role?           @relation(fields: [roleId], references: [id])
   UserRole            UserRole[]
+  Cart                Cart?
 }
 
 model AuthToken {
@@ -470,21 +472,48 @@ model UserRole {
 }
 
 model Variant {
-  id                String   @id
+  id                String     @id
   name              String
-  sku               String?  @unique
+  sku               String?    @unique
   price             Float?
   productId         String
-  imageUrls         String[] @default([])
+  imageUrls         String[]   @default([])
   customUnit        String?
-  unit              UnitType @default(PCS)
+  unit              UnitType   @default(PCS)
   lowStockThreshold Int?
   stockQuantity     Float?
-  sortOrder         Int      @default(0)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @default(now())
-  imageIds          String[] @default([])
-  Product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sortOrder         Int        @default(0)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @default(now())
+  imageIds          String[]   @default([])
+  Product           Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  CartItem          CartItem[]
+}
+
+model Cart {
+  id        String     @id
+  userId    String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  User      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  CartItem  CartItem[]
+}
+
+model CartItem {
+  id        String   @id
+  cartId    String
+  productId String
+  variantId String?
+  quantity  Float    @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  Cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  Product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  Variant   Variant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId, variantId])
+  @@index([productId])
+  @@index([variantId])
 }
 
 enum BusinessType {

@@ -29,6 +29,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SeoModule } from './modules/seo/seo.module';
+import { CartModule } from './modules/cart/cart.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { SeoModule } from './modules/seo/seo.module';
     UploadsModule,
     NotificationsModule,
     SeoModule,
+    CartModule,
   ],
   providers: [
     {
