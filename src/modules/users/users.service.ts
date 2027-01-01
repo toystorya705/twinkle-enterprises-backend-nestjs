@@ -1,12 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { hash } from 'bcrypt';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { AuthTokenType } from '@prisma/client';
+import { EmailService } from '../email/email.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly email: EmailService,
+    private readonly config: ConfigService,
+  ) {}
 
   findAll() {
     return this.prisma.user.findMany({
@@ -37,6 +44,10 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto) {
+    if (!this.email.isConfigured()) {
+      throw new ServiceUnavailableException('Email delivery is not configured. Add SMTP settings before creating invited users.');
+    }
+
     const role = await this.prisma.role.upsert({
       where: { name: dto.role },
       update: {},
@@ -47,14 +58,16 @@ export class UsersService {
       },
     });
 
+    const invitationToken = randomBytes(32).toString('base64url');
     const user = await this.prisma.user.create({
       data: {
         id: randomUUID(),
         email: dto.email.toLowerCase().trim(),
         name: dto.name,
-        passwordHash: await hash(dto.password, 12),
+        // Until the invite is accepted, the random hash prevents password login.
+        passwordHash: await hash(dto.password ?? randomBytes(32).toString('base64url'), 12),
         roleId: role.id,
-        emailVerifiedAt: new Date(),
+        emailVerifiedAt: null,
         updatedAt: new Date(),
         UserRole: {
           create: {
@@ -65,6 +78,20 @@ export class UsersService {
       include: { Role: true, UserRole: { include: { Role: true } } },
     });
 
-    return user;
+    await this.prisma.authToken.create({
+      data: {
+        id: randomUUID(),
+        userId: user.id,
+        type: AuthTokenType.PASSWORD_RESET,
+        tokenHash: createHash('sha256').update(invitationToken).digest('hex'),
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      },
+    });
+
+    const setupUrl = `${this.config.get<string>('frontend.baseUrl')}/admin/reset-password?token=${encodeURIComponent(invitationToken)}`;
+    await this.email.sendUserInvitation(user.email, user.name ?? dto.email, dto.role, setupUrl);
+
+    const { passwordHash: _passwordHash, ...safeUser } = user;
+    return { ...safeUser, invitationSent: true };
   }
 }

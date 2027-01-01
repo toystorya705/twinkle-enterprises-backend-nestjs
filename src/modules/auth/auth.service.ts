@@ -186,6 +186,7 @@ export class AuthService {
         passwordChangedAt: new Date(),
         failedLoginAttempts: 0,
         lockedUntil: null,
+        emailVerifiedAt: new Date(),
         updatedAt: new Date(),
       },
     });

@@ -21,12 +21,34 @@ export class EmailService {
 
   constructor(private readonly config: ConfigService) {}
 
+  isConfigured(): boolean {
+    return Boolean(
+      this.config.get<string>('email.host') &&
+      (this.config.get<string>('email.from') || this.config.get<string>('email.user')),
+    );
+  }
+
   async sendPasswordReset(to: string, resetUrl: string): Promise<void> {
     await this.send({
       to,
       subject: 'Reset your Twinkle Enterprises password',
       text: `Reset your password using this link: ${resetUrl}`,
       html: `<p>Reset your password using this secure link:</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires soon.</p>`,
+    });
+  }
+
+  async sendUserInvitation(to: string, name: string, role: string, setupUrl: string): Promise<void> {
+    const safeName = name || 'there';
+    await this.send({
+      to,
+      subject: 'Set up your Twinkle Enterprises account',
+      text: `Hi ${safeName}, your Twinkle Enterprises ${role} account is ready. Set your password here: ${setupUrl}`,
+      html: [
+        `<p>Hi ${safeName},</p>`,
+        `<p>Your Twinkle Enterprises <strong>${role}</strong> account has been created.</p>`,
+        `<p><a href="${setupUrl}">Set your password and activate your account</a></p>`,
+        `<p>This secure link expires in 30 minutes. If you did not expect this invitation, you can ignore this email.</p>`,
+      ].join(''),
     });
   }
 
