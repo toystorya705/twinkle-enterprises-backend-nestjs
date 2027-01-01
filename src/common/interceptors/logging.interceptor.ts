@@ -5,6 +5,7 @@ import {
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
+import { catchError, throwError } from 'rxjs';
 import { Request, Response } from 'express';
 import { Observable, tap } from 'rxjs';
 
@@ -23,6 +24,11 @@ export class LoggingInterceptor implements NestInterceptor {
         this.logger.log(
           `${request.method} ${request.originalUrl} ${response.statusCode} ${duration}ms`,
         );
+      }),
+      catchError((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`${request.method} ${request.originalUrl} failed: ${message}`);
+        return throwError(() => error);
       }),
     );
   }

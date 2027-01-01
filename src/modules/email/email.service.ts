@@ -76,7 +76,21 @@ export class EmailService {
     }
 
     const transporter = this.getTransporter();
-    await transporter.sendMail({ ...input, from });
+    try {
+      await transporter.sendMail({ ...input, from });
+    } catch (error) {
+      const mailError = error as {
+        code?: string;
+        responseCode?: number;
+        response?: string;
+        command?: string;
+        message?: string;
+      };
+      this.logger.error(
+        `SMTP send failed for ${input.to}: code=${mailError.code ?? 'unknown'} responseCode=${mailError.responseCode ?? 'unknown'} command=${mailError.command ?? 'unknown'} response=${mailError.response ?? mailError.message ?? 'unknown'}`,
+      );
+      throw error;
+    }
   }
 
   private getTransporter(): Transporter {
