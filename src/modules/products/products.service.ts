@@ -10,6 +10,7 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { InventoryService } from './inventory.service';
 import { SkuService } from './sku.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const productInclude = {
   Category: true,
@@ -30,6 +31,7 @@ export class ProductsService {
     private readonly inventory: InventoryService,
     private readonly skus: SkuService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async findAll(options: { includeDeleted?: boolean } = {}) {
@@ -107,6 +109,24 @@ export class ProductsService {
     });
 
     return this.toFrontendProduct(product);
+  }
+
+  async notifyCustomersAboutProduct(id: string) {
+    const product = await this.prisma.product.findUnique({ where: { id }, include: { ProductImage: true } });
+    if (!product) throw new NotFoundException('Product not found');
+
+    const primaryImage = [...product.ProductImage]
+      .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder)[0];
+    const image = primaryImage ? this.publicMediaUrl(primaryImage.url) : undefined;
+
+    const notification = await this.notifications.notifyCustomers({
+      title: 'New product available',
+      body: `${product.name} is now available at Twinkle Enterprises.`,
+      type: 'product.created',
+      data: { productId: product.id, url: `/products/${product.slug}`, ...(image ? { image } : {}) },
+    });
+
+    return { sent: true, notificationId: notification.id, productId: product.id };
   }
 
   async update(id: string, dto: UpdateProductDto) {

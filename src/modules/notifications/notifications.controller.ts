@@ -1,14 +1,26 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Req, Sse, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { NotificationsService } from './notifications.service';
+import { Request } from 'express';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { NotificationsService, PushSubscriptionInput } from './notifications.service';
+
+type AuthenticatedRequest = Request & { user: { sub: string; roles?: string[] } };
 
 @ApiTags('Notifications')
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
-
-  @Get()
-  findAll() {
-    return this.notifications.findAll();
-  }
+  @Get('push/public-key') publicKey() { return this.notifications.getPublicKey(); }
+  @Post('push-subscriptions/public') subscribePublic(@Body() body: PushSubscriptionInput, @Headers('user-agent') userAgent?: string) { return this.notifications.subscribe(body, undefined, userAgent); }
+  @UseGuards(JwtAuthGuard)
+  @Post('push-subscriptions') subscribe(@Body() body: PushSubscriptionInput, @Req() request: AuthenticatedRequest, @Headers('user-agent') userAgent?: string) { return this.notifications.subscribe(body, request.user.sub, userAgent); }
+  @UseGuards(JwtAuthGuard)
+  @Delete('push-subscriptions') unsubscribe(@Body() body: { endpoint: string }, @Req() request: AuthenticatedRequest) { return this.notifications.unsubscribe(body.endpoint, request.user.sub); }
+  @UseGuards(JwtAuthGuard)
+  @Get() findAll(@Req() request: AuthenticatedRequest) { return this.notifications.findAll(request.user.sub, request.user.roles ?? []); }
+  @Sse('stream/public') streamPublic(@Req() request: Request) { request.res?.setTimeout(0); return this.notifications.stream('CUSTOMERS'); }
+  @UseGuards(JwtAuthGuard)
+  @Sse('stream') stream(@Req() request: AuthenticatedRequest) { request.res?.setTimeout(0); return this.notifications.stream(this.notifications.audienceForRoles(request.user.roles ?? []), request.user.sub); }
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/read') markRead(@Param('id') id: string, @Req() request: AuthenticatedRequest) { return this.notifications.markRead(id, request.user.sub); }
 }

@@ -18,6 +18,7 @@ import {
 } from './dto/create-enquiry.dto';
 import { UpdateEnquiryDto } from './dto/update-enquiry.dto';
 import { EnquiryQueryDto } from './dto/enquiry-query.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const WEBSITE_LEAD_SOURCE = 'website';
 
@@ -45,6 +46,7 @@ export class EnquiryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly customerResolution: CustomerResolutionService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(dto: CreateEnquiryDto) {
@@ -71,6 +73,13 @@ export class EnquiryService {
         include: enquiryInclude,
       });
     });
+
+    void this.notifications.notifyAdmins({
+      title: 'New enquiry received',
+      body: `${enquiry.name} submitted a new enquiry${enquiry.company ? ` from ${enquiry.company}` : ''}.`,
+      type: 'enquiry.created',
+      data: { enquiryId: enquiry.id, url: `/admin/enquiries/${enquiry.id}` },
+    }).catch(() => undefined);
 
     return this.toFrontendEnquiry(enquiry);
   }

@@ -19,6 +19,7 @@ import {
 import {
   UpdateCustomerDto
 } from '../customers/dto/update-customer.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 const quotationInclude = { QuotationItem: true, Customer: true, QuotationNote: true } satisfies Prisma.QuotationInclude;
 
 type QuotationWithItems = Prisma.QuotationGetPayload<{
@@ -38,6 +39,7 @@ export class QuotationsService {
     private readonly prisma: PrismaService,
     private readonly customerResolution: CustomerResolutionService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async findAll() {
@@ -107,6 +109,14 @@ export class QuotationsService {
       });
     });
 
+    if (quotation.status === QuotationStatus.SENT) {
+      void this.notifications.notifyAdmins({
+        title: 'New quotation request',
+        body: `${quotation.customerName || 'A customer'} submitted a quotation request.`,
+        type: 'quotation.created',
+        data: { quotationId: quotation.id, url: `/admin/quotations/${quotation.id}` },
+      }).catch(() => undefined);
+    }
     return this.toFrontendQuotation(quotation);
   }
 
@@ -193,6 +203,14 @@ export class QuotationsService {
       });
     });
 
+    if (quotation.status !== QuotationStatus.DRAFT) {
+      void this.notifications.notifyUserByEmail(quotation.customerEmail, {
+        title: 'Quotation updated',
+        body: `Your quotation ${quotation.quotationNumber} has been updated.`,
+        type: 'quotation.updated',
+        data: { quotationId: quotation.id, url: `/account/quotations/${quotation.id}` },
+      }).catch(() => undefined);
+    }
     return this.toFrontendQuotation(quotation);
   }
 

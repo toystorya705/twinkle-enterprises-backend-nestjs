@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { Role } from '../enums/role.enum';
+import { normalizeRole } from '../utils/role.utils';
 
 type RequestUser = {
   role?: string;
@@ -28,7 +29,8 @@ export class RolesGuard implements CanActivate {
       return false;
     }
 
-    const roles = user.roles ?? (user.role ? [user.role] : []);
-    return requiredRoles.some((role) => roles.includes(role));
+    const roles = new Set((user.roles ?? (user.role ? [user.role] : [])).map(normalizeRole));
+    if (roles.has('super_admin')) roles.add('admin');
+    return requiredRoles.some((role) => roles.has(normalizeRole(role)));
   }
 }
