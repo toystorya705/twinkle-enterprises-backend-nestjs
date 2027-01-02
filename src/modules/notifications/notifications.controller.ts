@@ -21,12 +21,16 @@ export class NotificationsController {
   @Sse('stream/public') streamPublic(@Req() request: Request) {
     request.setTimeout(0);
     request.res?.setTimeout(0);
+    request.res?.setHeader('Cache-Control', 'no-cache, no-transform');
+    request.res?.setHeader('X-Accel-Buffering', 'no');
     return this.notifications.stream('CUSTOMERS');
   }
   @UseGuards(JwtAuthGuard)
   @Sse('stream') stream(@Req() request: AuthenticatedRequest) {
     request.setTimeout(0);
     request.res?.setTimeout(0);
+    request.res?.setHeader('Cache-Control', 'no-cache, no-transform');
+    request.res?.setHeader('X-Accel-Buffering', 'no');
     return this.notifications.stream(this.notifications.audienceForRoles(request.user.roles ?? []), request.user.sub);
   }
   @UseGuards(JwtAuthGuard)

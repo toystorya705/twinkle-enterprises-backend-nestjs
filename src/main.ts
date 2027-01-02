@@ -43,8 +43,14 @@ async function bootstrap(): Promise<void> {
   app.use(cookieParser());
   app.use(hpp());
   app.use((req: Request, res: Response, next: NextFunction) => {
-    req.setTimeout(requestTimeoutMs);
-    res.setTimeout(requestTimeoutMs);
+    const isNotificationStream = req.originalUrl.includes('/notifications/stream');
+    if (isNotificationStream) {
+      req.setTimeout(0);
+      res.setTimeout(0);
+    } else {
+      req.setTimeout(requestTimeoutMs);
+      res.setTimeout(requestTimeoutMs);
+    }
     next();
   });
 

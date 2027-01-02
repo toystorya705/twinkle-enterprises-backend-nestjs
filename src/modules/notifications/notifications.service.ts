@@ -124,7 +124,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       };
       this.liveSubscribers.add(liveSubscriber);
       subscriber.next({ type: 'ready', data: { connected: true, audience } });
-      const heartbeat = setInterval(() => subscriber.next({ type: 'heartbeat', data: { timestamp: new Date().toISOString() } }), 20_000);
+      const heartbeat = setInterval(() => subscriber.next({ type: 'heartbeat', data: { timestamp: new Date().toISOString() } }), 15_000);
       return () => {
         clearInterval(heartbeat);
         this.liveSubscribers.delete(liveSubscriber);
