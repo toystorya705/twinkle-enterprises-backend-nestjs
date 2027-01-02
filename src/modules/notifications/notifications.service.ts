@@ -80,7 +80,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   async findAll(userId: string, roles: string[]) {
     const isAdmin = hasAdminRole(roles);
-    const audience = isAdmin ? ADMIN_AUDIENCE : CUSTOMER_AUDIENCE;
+    return this.findAllForAudience(userId, isAdmin ? ADMIN_AUDIENCE : CUSTOMER_AUDIENCE);
+  }
+
+  async findAllForAudience(userId: string, audience: NotificationAudience) {
     return this.prisma.notification.findMany({
       where: { OR: [{ userId }, { userId: null, audience }], AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }] },
       orderBy: { createdAt: 'desc' }, take: 50,
