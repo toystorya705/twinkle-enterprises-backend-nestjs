@@ -11,7 +11,7 @@ type AuthenticatedRequest = Request & { user: { sub: string; roles?: string[] } 
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
   @Get('push/public-key') publicKey() { return this.notifications.getPublicKey(); }
-  @Post('push-subscriptions/public') subscribePublic(@Body() body: PushSubscriptionInput, @Headers('user-agent') userAgent?: string) { return this.notifications.subscribe(body, undefined, userAgent); }
+  @Post('push-subscriptions/public') subscribePublic(@Body() body: PushSubscriptionInput, @Headers('user-agent') userAgent?: string) { return this.notifications.subscribe({ ...body, audience: 'CUSTOMERS' }, undefined, userAgent); }
   @UseGuards(JwtAuthGuard)
   @Post('push-subscriptions') subscribe(@Body() body: PushSubscriptionInput, @Req() request: AuthenticatedRequest, @Headers('user-agent') userAgent?: string) { return this.notifications.subscribe(body, request.user.sub, userAgent); }
   @UseGuards(JwtAuthGuard)

@@ -162,10 +162,11 @@ model Notification {
 
 model PushSubscription {
   id         String   @id
-  endpoint   String   @unique
+  endpoint   String
   p256dh     String
   auth       String
   userId     String?
+  audience   String   @default("CUSTOMERS")
   userAgent  String?
   lastSeenAt DateTime @default(now())
   expiresAt  DateTime
@@ -174,7 +175,9 @@ model PushSubscription {
   User       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([audience])
   @@index([expiresAt])
+  @@unique([endpoint, audience])
 }
 
 model Payment {

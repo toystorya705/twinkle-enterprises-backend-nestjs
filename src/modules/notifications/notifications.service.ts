@@ -29,6 +29,7 @@ export type PushSubscriptionInput = {
   endpoint: string;
   expirationTime?: number | null;
   keys: { p256dh: string; auth: string };
+  audience?: NotificationAudience;
 };
 
 @Injectable()
@@ -62,12 +63,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async subscribe(input: PushSubscriptionInput, userId?: string, userAgent?: string) {
+    const audience: NotificationAudience = input.audience === ADMIN_AUDIENCE ? ADMIN_AUDIENCE : CUSTOMER_AUDIENCE;
     const expiresAt = input.expirationTime
       ? new Date(input.expirationTime)
       : new Date(Date.now() + SUBSCRIPTION_TTL_DAYS * 24 * 60 * 60 * 1000);
     return this.prisma.pushSubscription.upsert({
-      where: { endpoint: input.endpoint },
-      create: { id: randomUUID(), endpoint: input.endpoint, p256dh: input.keys.p256dh, auth: input.keys.auth, userId: userId ?? null, userAgent: userAgent ?? null, expiresAt, updatedAt: new Date() },
+      where: { endpoint_audience: { endpoint: input.endpoint, audience } },
+      create: { id: randomUUID(), endpoint: input.endpoint, p256dh: input.keys.p256dh, auth: input.keys.auth, userId: userId ?? null, audience, userAgent: userAgent ?? null, expiresAt, updatedAt: new Date() },
       update: { p256dh: input.keys.p256dh, auth: input.keys.auth, userId: userId ?? null, userAgent: userAgent ?? null, lastSeenAt: new Date(), expiresAt, updatedAt: new Date() },
       select: { id: true, endpoint: true, expiresAt: true },
     });
@@ -144,13 +146,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   private async sendToAudience(audience: NotificationAudience, userId: string | undefined, payload: Record<string, unknown>) {
     if (!this.pushEnabled) return;
-    const subscriptions = await this.prisma.pushSubscription.findMany({ where: { expiresAt: { gt: new Date() }, ...(userId ? { userId } : {}) }, include: { User: { include: { Role: true, UserRole: { include: { Role: true } } } } } });
-    const targets = subscriptions.filter((subscription) => {
-      if (userId) return subscription.userId === userId;
-      if (!subscription.userId) return audience === CUSTOMER_AUDIENCE;
-      const roles = [subscription.User?.Role?.name, ...(subscription.User?.UserRole.map((entry) => entry.Role.name) ?? [])];
-      const isAdmin = hasAdminRole(roles);
-      return audience === ADMIN_AUDIENCE ? isAdmin : !isAdmin;
+    const targets = await this.prisma.pushSubscription.findMany({
+      where: { expiresAt: { gt: new Date() }, audience, ...(userId ? { userId } : {}) },
     });
     await Promise.all(targets.map(async (subscription) => {
       try {
