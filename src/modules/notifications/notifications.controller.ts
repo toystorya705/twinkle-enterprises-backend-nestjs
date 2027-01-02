@@ -18,9 +18,17 @@ export class NotificationsController {
   @Delete('push-subscriptions') unsubscribe(@Body() body: { endpoint: string }, @Req() request: AuthenticatedRequest) { return this.notifications.unsubscribe(body.endpoint, request.user.sub); }
   @UseGuards(JwtAuthGuard)
   @Get() findAll(@Req() request: AuthenticatedRequest) { return this.notifications.findAll(request.user.sub, request.user.roles ?? []); }
-  @Sse('stream/public') streamPublic(@Req() request: Request) { request.res?.setTimeout(0); return this.notifications.stream('CUSTOMERS'); }
+  @Sse('stream/public') streamPublic(@Req() request: Request) {
+    request.setTimeout(0);
+    request.res?.setTimeout(0);
+    return this.notifications.stream('CUSTOMERS');
+  }
   @UseGuards(JwtAuthGuard)
-  @Sse('stream') stream(@Req() request: AuthenticatedRequest) { request.res?.setTimeout(0); return this.notifications.stream(this.notifications.audienceForRoles(request.user.roles ?? []), request.user.sub); }
+  @Sse('stream') stream(@Req() request: AuthenticatedRequest) {
+    request.setTimeout(0);
+    request.res?.setTimeout(0);
+    return this.notifications.stream(this.notifications.audienceForRoles(request.user.roles ?? []), request.user.sub);
+  }
   @UseGuards(JwtAuthGuard)
   @Post(':id/read') markRead(@Param('id') id: string, @Req() request: AuthenticatedRequest) { return this.notifications.markRead(id, request.user.sub); }
 }
