@@ -177,6 +177,7 @@ export class EnquiryService {
 
   async remove(id: string) {
     const enquiry = await this.prisma.enquiry.delete({ where: { id } });
+    await this.notifications.removeByEntity('enquiry', enquiry.id);
     return { id: enquiry.id, deleted: true };
   }
 

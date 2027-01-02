@@ -96,6 +96,14 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.notification.updateMany({ where: { id, OR: [{ userId }, { userId: null }] }, data: { read: true } });
   }
 
+  async removeByEntity(entity: 'enquiry' | 'quotation', entityId: string) {
+    const type = entity === 'enquiry' ? 'enquiry.created' : 'quotation.created';
+    const field = entity === 'enquiry' ? 'enquiryId' : 'quotationId';
+    return this.prisma.notification.deleteMany({
+      where: { type, data: { path: [field], equals: entityId } },
+    });
+  }
+
   async create(input: { title: string; body: string; type: string; audience?: NotificationAudience; userId?: string; data?: Record<string, unknown> }) {
     const notification = await this.prisma.notification.create({
       data: { id: randomUUID(), title: input.title, body: input.body, type: input.type, audience: input.audience ?? ADMIN_AUDIENCE, userId: input.userId ?? null, data: input.data as object | undefined, expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000) },
